@@ -35,6 +35,7 @@ function parseRoute() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
   if (h[0] === 'l' && h[1]) return { page: 'league', lid: Number(h[1]), tab: h[2] || 'draft', arg: h[3] };
   if (h[0] === 'admin') return { page: 'admin' };
+  if (h[0] === 'mock') return { page: 'mock' };
   return { page: 'home' };
 }
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
@@ -46,6 +47,7 @@ async function route() {
   if (r.page !== 'league') { closeWs(); S.lid = null; S.ov = null; }
   try {
     if (r.page === 'home') { S.leagues = await api('GET', '/leagues'); }
+    else if (r.page === 'mock') { /* runs entirely client-side */ }
     else if (r.page === 'admin') { S.admin = await api('GET', '/admin/status'); }
     else {
       if (S.lid !== r.lid) { S.lid = r.lid; S.ov = null; S.draft = null; S.pool = null; S.team = null; S.myTeam = null; S.standings = null; S.waivers = null; S.chat = []; S.teamId = null; S.round = null; openWs(); }
@@ -106,7 +108,7 @@ function render() {
   if (!S.me) app.innerHTML = authView();
   else {
     const r = parseRoute();
-    app.innerHTML = topbar() + `<div class="page">${r.page === 'home' ? homeView() : r.page === 'admin' ? adminView() : S.ov ? leagueView() : '<div class="empty">Loading…</div>'}</div>` + (S.modal ? modalView() : '');
+    app.innerHTML = topbar() + `<div class="page">${r.page === 'home' ? homeView() : r.page === 'admin' ? adminView() : r.page === 'mock' ? mockView() : S.ov ? leagueView() : '<div class="empty">Loading…</div>'}</div>` + (S.modal ? modalView() : '');
   }
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch {} } }
   for (const [k, t, l] of scrolls) { const el = document.querySelector(`[data-keep-scroll="${k}"]`); if (el) { el.scrollTop = t; el.scrollLeft = l; } }
@@ -115,7 +117,7 @@ function render() {
 const logo = `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#141c2e"/><ellipse cx="16" cy="16" rx="11" ry="7" transform="rotate(-35 16 16)" fill="#b6f23c"/><path d="M10 22 22 10M13.5 15.5l3 3M16 13l3 3M11 18l3 3" stroke="#0b1300" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 function topbar() {
   return `<div class="top"><a class="brand" href="#/">${logo}<span>Playoff <b>Fantasy</b></span></a><div class="grow"></div>
-    <span class="mute small">${esc(S.me.username)}</span>${S.me.is_admin ? '<a class="btn sm ghost" href="#/admin">Admin</a>' : ''}<button class="btn sm ghost" data-act="logout">Log out</button></div>`;
+    <a class="btn sm ghost" href="#/mock">Mock draft</a><span class="mute small">${esc(S.me.username)}</span>${S.me.is_admin ? '<a class="btn sm ghost" href="#/admin">Admin</a>' : ''}<button class="btn sm ghost" data-act="logout">Log out</button></div>`;
 }
 
 // ---------------------------------------------------------------- auth
@@ -134,6 +136,7 @@ function homeView() {
   const opts = S.seasons.map((s) => `<option value="${s.season}">${s.season} season${s.replay ? ' — replay (past playoffs)' : ''}</option>`).join('');
   const lg = S.leagues || [];
   return `<div class="grid2"><div class="col"><h2>Your leagues</h2>
+    <a class="card row between" href="#/mock" style="color:inherit;text-decoration:none;border-color:#b6f23c55"><div><div style="font-weight:700">Practice with a mock draft</div><div class="mute small">Draft against bots on any season — on the 2025 replay it scores your team against the real playoffs.</div></div><span class="btn sm pri">Start</span></a>
     ${lg.length ? lg.map((l) => `<a class="card row between" href="#/l/${l.id}/${l.status === 'setup' || l.status === 'drafting' ? 'draft' : 'team'}" style="color:inherit;text-decoration:none"><div><div style="font-weight:700;font-size:16px">${esc(l.name)}</div><div class="mute small">${esc(l.team_name)} · ${l.teams} team${l.teams === 1 ? '' : 's'}${l.commish ? ' · commissioner' : ''}</div></div>
       <div class="row"><span class="pill ${l.sim ? 'replay' : 'live'}">${l.sim ? 'Replay ' + l.season : l.season}</span><span class="pill acc">${esc(l.status)}</span></div></a>`).join('') : '<div class="card empty">You are not in a league yet. Create one or join with an invite code.</div>'}</div>
   <div class="col"><form class="card col" data-form="create"><h3>Create a league</h3>
@@ -188,18 +191,7 @@ function draftRoom(d) {
   const onClock = d.onClock ? byTeam[d.onClock] : null;
   const myTurn = d.status === 'live' && d.onClock === myTeamId();
   const done = d.status === 'done';
-  // board
-  let head = '<tr><th class="rowh"></th>' + d.order.map((id) => `<th class="${id === myTeamId() ? 'me' : ''}" title="${esc(byTeam[id].name)}">${esc(byTeam[id].name)}</th>`).join('') + '</tr>';
-  let rows = '';
-  for (let r = 0; r < d.rounds; r++) {
-    rows += `<tr><td class="rowh">${r + 1}</td>`;
-    for (let c = 0; c < T; c++) {
-      const no = r * T + (r % 2 === 0 ? c : T - 1 - c); const pk = picks.get(no);
-      if (pk) { const p = S.pmap.get(pk.player_id); rows += `<td><div class="cell f ${p?.pos}" title="${esc(p?.name)} — pick ${no + 1}${pk.auto ? ' (auto)' : ''}"><span class="no">${no + 1}</span><div class="pn">${esc(short(p?.name || '?'))}</div><div class="pt">${p?.pos} · ${p?.team}${pk.auto ? ' · auto' : ''}</div></div></td>`; }
-      else rows += `<td><div class="cell e ${no === d.pick_no && !done ? 'cur' : ''}"><span class="no" style="color:inherit;opacity:.6">${no + 1}</span></div></td>`;
-    }
-    rows += '</tr>';
-  }
+  const boardTable = boardHtml(d.order, (id) => byTeam[id].name, myTeamId(), picks, d.rounds, done ? -1 : d.pick_no, S.pmap);
   const taken = new Set(d.picks.map((p) => p.player_id));
   const panel = S.ui.panel;
   return `<div class="card dbar">${done ? `<div><div class="otc">Draft complete</div><b style="font-size:20px">All ${d.total} picks are in.</b></div><a class="btn pri" href="#/l/${S.lid}/team">Set your lineup →</a>` :
@@ -208,9 +200,24 @@ function draftRoom(d) {
     <div class="otc">Pick<b>${Math.min(d.pick_no + 1, d.total)} <span class="mute" style="font-size:13px">/ ${d.total}</span></b></div><div class="grow"></div>
     ${mine ? `<label class="row small mute" style="cursor:pointer"><input type="checkbox" data-chg="autopick" ${mine.autopick ? 'checked' : ''} style="width:auto"> Auto-pick for me</label>` : ''}
     ${me.commish ? (d.status === 'live' ? '<button class="btn sm" data-act="pause">Pause</button>' : '<button class="btn sm pri" data-act="resume">Resume</button>') : ''}`}</div>
-  <div class="dlayout"><div class="card flush"><div class="board" data-keep-scroll="board"><table>${head}${rows}</table></div></div>
+  <div class="dlayout"><div class="card flush"><div class="board" data-keep-scroll="board">${boardTable}</div></div>
   <div class="card flush"><div class="panel-tabs">${[['players', 'Players'], ['queue', `Queue (${d.queue.length})`], ['roster', 'My roster'], ['chat', 'Chat']].map(([k, n]) => `<button class="tab ${panel === k ? 'on' : ''}" data-act="panel" data-p="${k}">${n}</button>`).join('')}</div>
    ${panel === 'players' ? draftPlayers(d, taken, myTurn) : panel === 'queue' ? draftQueue(d, taken, myTurn) : panel === 'roster' ? draftRoster(d) : chatPanel()}</div></div>`;
+}
+function boardHtml(order, nameOf, meId, picks, rounds, curPick, pm) {
+  const T = order.length;
+  const head = '<tr><th class="rowh"></th>' + order.map((id) => `<th class="${id === meId ? 'me' : ''}" title="${esc(nameOf(id))}">${esc(nameOf(id))}</th>`).join('') + '</tr>';
+  let rows = '';
+  for (let r = 0; r < rounds; r++) {
+    rows += `<tr><td class="rowh">${r + 1}</td>`;
+    for (let c = 0; c < T; c++) {
+      const no = r * T + (r % 2 === 0 ? c : T - 1 - c); const pk = picks.get(no);
+      if (pk) { const p = pm.get(pk.player_id); rows += `<td><div class="cell f ${p?.pos}" title="${esc(p?.name)} — pick ${no + 1}${pk.auto ? ' (auto)' : ''}"><span class="no">${no + 1}</span><div class="pn">${esc(short(p?.name || '?'))}</div><div class="pt">${p?.pos} · ${p?.team}${pk.auto ? ' · auto' : ''}</div></div></td>`; }
+      else rows += `<td><div class="cell e ${no === curPick ? 'cur' : ''}"><span class="no" style="color:inherit;opacity:.6">${no + 1}</span></div></td>`;
+    }
+    rows += '</tr>';
+  }
+  return `<table>${head}${rows}</table>`;
 }
 function filterBar(extra = '') {
   return `<div style="padding:10px 12px;border-bottom:1px solid var(--line)" class="col"><input id="q" placeholder="Search players or teams" value="${esc(S.ui.q)}" data-chg="q" autocomplete="off">
@@ -406,9 +413,115 @@ function modalView() {
   return '';
 }
 
+// ---------------------------------------------------------------- MOCK DRAFT
+const snakeTeam = (order, no) => { const T = order.length, r = Math.floor(no / T), i = no % T; return r % 2 === 0 ? order[i] : order[T - 1 - i]; };
+S.mockCfg = { season: null, teams: 10, slot: 0, secs: 0 };
+
+function mockView() {
+  const m = S.mock;
+  if (!m) return mockSetup();
+  return m.status === 'done' ? mockResults() : mockRoom();
+}
+function mockSetup() {
+  const c = S.mockCfg; if (!c.season) c.season = S.current && S.seasons.find((x) => x.season === S.current) ? S.current : S.seasons[0]?.season;
+  const opts = S.seasons.map((x) => `<option value="${x.season}" ${x.season === c.season ? 'selected' : ''}>${x.season}${x.replay ? ' — replay (scores vs. the real playoffs)' : ' — current season'}</option>`).join('');
+  return `<div class="grid2"><form class="card col" data-form="mock-start"><h2>Mock draft</h2><div class="mute">Practice against bots. Nothing is saved and it doesn't touch any league.</div>
+    <label class="f">Season<select name="season" data-chg="mock-season">${opts}</select></label>
+    <div class="grid2" style="gap:12px"><label class="f">Teams<select name="teams" data-chg="mock-teams">${[4, 6, 8, 10, 12, 14].map((n) => `<option ${n === c.teams ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="f">Your pick<select name="slot"><option value="0">Random</option>${Array.from({ length: c.teams }, (_, i) => `<option value="${i + 1}" ${c.slot === i + 1 ? 'selected' : ''}>#${i + 1}</option>`).join('')}</select></label></div>
+    <label class="f">Pick timer<select name="secs">${[[0, 'No timer'], [15, '15 seconds'], [30, '30 seconds'], [60, '60 seconds']].map(([v, n]) => `<option value="${v}" ${c.secs === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <button class="btn pri">Start mock draft</button></form>
+  <div class="card"><h3>How it works</h3><div class="small mute col"><div>16-man rosters, snake draft, the same position limits as a real league. Bots draft by rank with a little randomness so every mock plays out differently.</div>
+  <div>Before the NFL playoff field is set, the pool is the <b>top 14 teams by regular-season record</b> (the top 2 treated as byes) so you can practice early.</div>
+  <div>When the season has real playoff results (the 2025 replay), your team and every bot are auto-lineuped each round and scored against what actually happened, so you can see which draft strategies win.</div></div></div></div>`;
+}
+async function mockStart(c) {
+  const data = await api('GET', `/mock/pool?season=${c.season}`);
+  if (!data.players.length) throw new Error('No players available for that season yet');
+  const T = c.teams, me = (c.slot || 1 + Math.floor(Math.random() * T)) - 1;
+  const size = Object.values(data.settings.roster).reduce((a, b) => a + b, 0);
+  S.off = 0;
+  S.mock = { cfg: { ...c }, data, pmap: new Map(data.players.map((p) => [p.id, p])), T, me, order: [...Array(T).keys()], size, picks: [], status: 'live', deadline: null, results: null };
+  mockNext(); render();
+}
+const mockName = (m, i) => (i === m.me ? 'You' : `Bot ${i < m.me ? i + 1 : i}`);
+function mockRoster(m, i) { return m.picks.filter((p) => p.team === i).map((p) => m.pmap.get(p.player_id)); }
+function mockCan(m, i, p) { const st = m.data.settings; return !m.picks.some((x) => x.player_id === p.id) && mockRoster(m, i).filter((x) => x.pos === p.pos).length < (st.limits[p.pos] ?? 99); }
+function mockBest(m, i, randomize) {
+  const st = m.data.settings, mine = mockRoster(m, i), have = (pos) => mine.filter((p) => p.pos === pos).length;
+  const remaining = m.size - mine.length, need = {};
+  for (const pos of POS) need[pos] = Math.max(0, (st.roster[pos] || 0) - have(pos));
+  const forced = remaining <= Object.values(need).reduce((a, b) => a + b, 0);
+  const ok = (p) => {
+    if (!mockCan(m, i, p)) return false;
+    if (forced) return need[p.pos] > 0;
+    if (p.pos === 'K' || p.pos === 'DEF') return remaining <= 5 && have(p.pos) < Math.max(1, st.roster[p.pos] || 0);
+    if (p.pos === 'QB') return have('QB') < (st.roster.QB || 1) + 1;
+    return true;
+  };
+  let c = m.data.players.filter(ok); if (!c.length) c = m.data.players.filter((p) => mockCan(m, i, p));
+  if (!randomize) return c[0];
+  const top = c.slice(0, 4), w = [5, 3, 2, 1].slice(0, top.length); let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let k = 0; k < top.length; k++) { r -= w[k]; if (r <= 0) return top[k]; }
+  return top[0];
+}
+function mockTotal(m) { return m.T * m.size; }
+function mockNext() {
+  const m = S.mock; if (!m || m.status !== 'live') return;
+  clearTimeout(m.timer);
+  if (m.picks.length >= mockTotal(m)) return mockFinish();
+  const team = snakeTeam(m.order, m.picks.length);
+  if (team === m.me) m.deadline = m.cfg.secs ? Date.now() + m.cfg.secs * 1000 : null;
+  else { m.deadline = null; m.timer = setTimeout(() => { if (S.mock === m) { mockPick(m, team, mockBest(m, team, true), true); } }, 350); }
+}
+function mockPick(m, team, p, auto) {
+  m.picks.push({ pick_no: m.picks.length, team, player_id: p.id, auto: team === m.me ? auto : false });
+  mockNext(); if (parseRoute().page === 'mock') render();
+}
+async function mockFinish() {
+  const m = S.mock; m.status = 'done';
+  const rosters = m.order.map((i) => mockRoster(m, i).map((p) => p.id));
+  try { m.results = await api('POST', '/mock/score', { season: m.cfg.season, rosters }); } catch (e) { toast(e.message, true); }
+  render();
+}
+function lineupStrength(m, players) {
+  const st = m.data.settings, used = new Set(); let sum = 0;
+  const take = (pos) => { const c = players.filter((p) => !used.has(p.id) && (pos === 'FLEX' ? st.flex.includes(p.pos) : p.pos === pos)).sort((a, b) => b.proj - a.proj)[0]; if (c) { used.add(c.id); sum += c.proj / 8; } };
+  for (const pos of ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF']) for (let k = 0; k < (st.roster[pos] || 0); k++) take(pos);
+  return sum;
+}
+function mockRoom() {
+  const m = S.mock, total = mockTotal(m), n = m.picks.length, team = snakeTeam(m.order, n), myTurn = team === m.me;
+  const picks = new Map(m.picks.map((p) => [p.pick_no, p]));
+  const taken = new Set(m.picks.map((p) => p.player_id));
+  const list = m.data.players.filter((p) => !taken.has(p.id) && matchFilter(p));
+  const mine = mockRoster(m, m.me), panel = S.ui.mpanel || 'players';
+  const roster = POS.map((pos) => { const l = mine.filter((p) => p.pos === pos); return `<div style="padding:8px 12px 2px" class="row">${posTag(pos)}<span class="mute small">${l.length}${m.data.settings.limits[pos] ? ' / max ' + m.data.settings.limits[pos] : ''}</span></div>${l.map((p) => playerLine(p, '')).join('')}`; }).join('');
+  return `<div class="card dbar"><div class="clock" data-mock="1" data-deadline="${myTurn && m.deadline ? m.deadline : ''}" data-paused="0">${m.cfg.secs && myTurn ? '--' : m.cfg.secs ? '…' : '∞'}</div>
+    <div class="otc">On the clock<b>${mockName(m, team)}${myTurn ? ' <span class="pill acc">your pick</span>' : ''}</b></div><div class="otc">Pick<b>${Math.min(n + 1, total)} <span class="mute" style="font-size:13px">/ ${total}</span></b></div>
+    <div class="grow"></div><span class="pill replay">Mock · ${m.cfg.season}${m.data.projected ? ' · projected field' : ''}</span><button class="btn sm" data-act="mock-auto" ${myTurn ? '' : 'disabled'}>Auto-pick</button><button class="btn sm danger" data-act="mock-quit">Quit</button></div>
+  ${m.data.projected ? `<div class="banner"><span><b>Projected field.</b> The real playoff teams aren't set yet, so this pool is the top 14 teams by record: ${m.data.teams.join(', ')}.</span></div>` : ''}
+  <div class="dlayout"><div class="card flush"><div class="board" data-keep-scroll="board">${boardHtml(m.order, (i) => mockName(m, i), m.me, picks, m.size, n >= total ? -1 : n, m.pmap)}</div></div>
+  <div class="card flush"><div class="panel-tabs">${[['players', 'Players'], ['roster', `My roster (${mine.length})`]].map(([k, nme]) => `<button class="tab ${panel === k ? 'on' : ''}" data-act="mpanel" data-p="${k}">${nme}</button>`).join('')}</div>
+  ${panel === 'players' ? filterBar() + `<div class="plist" data-keep-scroll="plist">${list.slice(0, 120).map((p) => playerLine(p, `<button class="btn sm pri" data-act="mock-pick" data-id="${p.id}" ${myTurn && mockCan(m, m.me, p) ? '' : 'disabled'} title="${mockCan(m, m.me, p) ? '' : 'Position limit reached'}">Draft</button>`)).join('') || '<div class="empty">No players match.</div>'}</div>` : `<div class="plist">${roster}</div>`}</div></div>`;
+}
+function mockResults() {
+  const m = S.mock, res = m.results, has = m.data.hasResults;
+  const rows = m.order.map((i) => { const pl = mockRoster(m, i); return { i, name: mockName(m, i), pl, str: lineupStrength(m, pl), sc: res ? res[i] : null }; });
+  rows.sort((a, b) => (has && a.sc && b.sc ? b.sc.total - a.sc.total : b.str - a.str));
+  const rank = rows.findIndex((r) => r.i === m.me) + 1; const mine = rows.find((r) => r.i === m.me);
+  const verdict = has ? `You finished <b>${rank}${['st', 'nd', 'rd'][rank - 1] || 'th'}</b> of ${m.T} with <b>${f1(mine.sc?.total)}</b> points against the real ${m.cfg.season} playoffs.` : `Your lineup ranks <b>${rank}${['st', 'nd', 'rd'][rank - 1] || 'th'}</b> of ${m.T} on projected strength. Real scores show up once the playoffs are played.`;
+  return `<div class="row between wrap" style="margin-bottom:14px"><div><h2>Mock draft complete</h2><div class="mute">${verdict}</div></div><div class="row"><button class="btn pri" data-act="mock-again">Draft again</button><button class="btn" data-act="mock-quit">Change setup</button></div></div>
+  <div class="card flush" style="margin-bottom:16px"><table><thead><tr><th></th><th>Team</th><th class="num" title="Best lineup, average points per game over the last 8 regular-season weeks">Strength</th>${has ? RN.map((n) => `<th class="num">${n.replace('Conference', 'Conf')}</th>`).join('') + '<th class="num">Total</th>' : ''}</tr></thead><tbody>
+  ${rows.map((r, k) => `<tr class="${r.i === m.me ? 'me' : ''}"><td class="rank ${k === 0 ? 'r1' : ''}">${k + 1}</td><td><b>${esc(r.name)}</b></td><td class="num">${f1(r.str)}</td>${has && r.sc ? r.sc.rounds.map((x) => `<td class="num">${f1(x)}</td>`).join('') + `<td class="num"><b>${f1(r.sc.total)}</b></td>` : has ? '<td colspan="5"></td>' : ''}</tr>`).join('')}</tbody></table></div>
+  <div class="card flush"><div style="padding:14px 14px 6px"><h3>Your roster</h3></div>${mine.pl.sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.rank - b.rank).map((p) => playerLine(p, has ? `<span class="stat"><b>${f1(p.total)}</b><div class="dim" style="font-size:10px">playoff pts</div></span>` : '')).join('')}</div>
+  ${has ? '<div class="small mute" style="margin-top:10px">Each team is auto-lineuped every round with its best available players (by regular-season form), using default scoring. Real leagues let you set lineups and use FAAB, so you can do better.</div>' : ''}`;
+}
+
 // ---------------------------------------------------------------- timers
 function tickTimers() {
   document.querySelectorAll('[data-deadline]').forEach((el) => {
+    if (el.dataset.mock && !el.dataset.deadline) return; // mock draft: untimed or a bot's turn
     const dl = Number(el.dataset.deadline);
     let ms = dl ? dl - (Date.now() + S.off) : Number(el.dataset.paused);
     ms = Math.max(0, ms); const s = Math.ceil(ms / 1000);
@@ -416,6 +529,7 @@ function tickTimers() {
   });
 }
 setInterval(tickTimers, 250);
+setInterval(() => { const m = S.mock; if (m && m.status === 'live' && m.deadline && Date.now() > m.deadline && snakeTeam(m.order, m.picks.length) === m.me) mockPick(m, m.me, mockBest(m, m.me, false), true); }, 300);
 
 // ---------------------------------------------------------------- actions
 const reload = async () => { await loadLeague(); render(); };
@@ -446,6 +560,11 @@ const ACTIONS = {
   'trade-accept': guard(async (el) => { await post(`/trades/${el.dataset.id}/accept`); await reload(); toast('Trade accepted — rosters updated'); }),
   'trade-decline': guard(async (el) => { await post(`/trades/${el.dataset.id}/decline`); await reload(); }),
   'trade-cancel': guard(async (el) => { await post(`/trades/${el.dataset.id}/cancel`); await reload(); }),
+  mpanel: (el) => { S.ui.mpanel = el.dataset.p; render(); },
+  'mock-pick': guard(async (el) => { const m = S.mock, p = m.pmap.get(el.dataset.id); if (snakeTeam(m.order, m.picks.length) !== m.me) return; if (!mockCan(m, m.me, p)) { toast(`Roster limit for ${p.pos} reached`, true); return; } mockPick(m, m.me, p, false); }),
+  'mock-auto': () => { const m = S.mock; if (m && snakeTeam(m.order, m.picks.length) === m.me) mockPick(m, m.me, mockBest(m, m.me, false), true); },
+  'mock-quit': () => { if (S.mock) { clearTimeout(S.mock.timer); } S.mock = null; render(); },
+  'mock-again': guard(async () => { const c = S.mock.cfg; clearTimeout(S.mock.timer); await mockStart({ ...c, slot: 0 }); }),
   'modal-close': () => { S.modal = null; render(); },
   'modal-bg': (el, e) => { if (e.target === el) { S.modal = null; render(); } },
   'cancel-claim': guard(async (el) => { await api('DELETE', `/leagues/${S.lid}/waivers/${el.dataset.id}`); await reload(); }),
@@ -486,6 +605,8 @@ document.addEventListener('change', guard(async (e) => {
   else if (k === 'trade-to') { S.modal.to = Number(el.value) || null; S.modal.get = []; S.modal.theirs = S.modal.to ? await api('GET', `/leagues/${S.lid}/teams/${S.modal.to}`) : null; render(); }
   else if (k === 'trade-chk') { const a = S.modal[el.dataset.side]; const i = a.indexOf(el.dataset.id); if (el.checked && i < 0) a.push(el.dataset.id); if (!el.checked && i >= 0) a.splice(i, 1); render(); }
   else if (k === 'trade-msg') { S.modal.msg = el.value; }
+  else if (k === 'mock-season') { S.mockCfg.season = Number(el.value); }
+  else if (k === 'mock-teams') { S.mockCfg.teams = Number(el.value); S.mockCfg.slot = 0; render(); }
   else if (k === 'avail') { S.ui.avail = el.value; render(); }
   else if (k === 'teamsel') { go(`#/l/${S.lid}/team/${el.value}`); }
   else if (k === 'slot') {
@@ -503,6 +624,7 @@ document.addEventListener('submit', guard(async (e) => {
   if (k === 'auth') { await api('POST', S.ui.auth === 'register' ? '/register' : '/login', v); const me = await api('GET', '/me'); S.me = me.user; S.seasons = me.seasons; S.current = me.current; await afterAuth(); }
   else if (k === 'create') { const r = await api('POST', '/leagues', { name: v.name, team_name: v.team_name || undefined, season: Number(v.season) }); go(`#/l/${r.id}/draft`); }
   else if (k === 'join') { const r = await api('POST', '/leagues/join', { code: v.code, team_name: v.team_name || undefined }); go(`#/l/${r.id}/draft`); }
+  else if (k === 'mock-start') { S.mockCfg = { season: Number(v.season), teams: Number(v.teams), slot: Number(v.slot), secs: Number(v.secs) }; await mockStart(S.mockCfg); }
   else if (k === 'chat') { form.reset(); await post('/chat', { text: v.text }); }
   else if (k === 'rename') { await api('PUT', `/leagues/${S.lid}/team`, { name: v.name }); await reload(); toast('Renamed'); }
   else if (k === 'trade') { await post('/trades', { to_team: S.modal.to, give: S.modal.give, get: S.modal.get, message: v.msg || '' }); S.modal = null; toast('Trade offer sent'); if (S.tab !== 'trades') go(`#/l/${S.lid}/trades`); else await reload(); }

@@ -89,6 +89,16 @@ export async function importSeason(season, opts = {}) {
   }
   for (const t of teams) playerRows.push([season, `DEF_${t}`, `${t} Defense`, 'DEF', t, '', Math.round((defProj.get(t) || 0) * 100) / 100]);
 
+  // regular-season record -> used to project a playoff field before the real one is known
+  const rec = new Map();
+  for (const g of sg) {
+    if (g.game_type !== 'REG' || g.home_score === '' || g.away_score === '') continue;
+    const hs = num(g.home_score), as = num(g.away_score);
+    for (const [t, f, a] of [[g.home_team, hs, as], [g.away_team, as, hs]]) {
+      const r = rec.get(t) || { w: 0, g: 0, pd: 0 }; r.g++; r.pd += f - a; r.w += f > a ? 1 : f === a ? 0.5 : 0; rec.set(t, r);
+    }
+  }
+
   // ---- post-season games + playoff teams ----
   const postGames = sg.filter((g) => ROUND_BY_TYPE[g.game_type]);
   const inRound = { 1: new Set(), 2: new Set() };
@@ -122,6 +132,7 @@ export async function importSeason(season, opts = {}) {
         g.home_score === '' ? null : num(g.home_score), g.away_score === '' ? null : num(g.away_score));
     }
     for (const t of teams) run('INSERT OR IGNORE INTO nfl_teams(season,abbr) VALUES(?,?)', season, t);
+    for (const [t, r] of rec) run('UPDATE nfl_teams SET win_pct=? WHERE season=? AND abbr=?', r.w / r.g + r.pd / 1e5, season, t);
     // Only overwrite playoff flags automatically when the schedule tells us (admin can always override).
     if (fromGames.size) {
       for (const t of teams) {

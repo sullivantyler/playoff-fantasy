@@ -254,6 +254,20 @@ app.post('/api/leagues/:id/waivers/process', h((req) => {
   L.processWaivers(req.league, w.round); return { ok: true };
 }));
 
+// ---------- mock drafts (practice, nothing is saved) ----------
+app.get('/api/mock/pool', h((req) => {
+  needUser(req);
+  const season = Number(req.query.season);
+  if (!hasData(season)) fail(400, 'No data for that season yet');
+  return L.mockPool(season);
+}));
+app.post('/api/mock/score', h((req) => {
+  needUser(req);
+  const season = Number(req.body.season), rosters = req.body.rosters;
+  if (!hasData(season) || !Array.isArray(rosters) || rosters.length > 32 || rosters.some((r) => !Array.isArray(r) || r.length > 40)) fail(400, 'Bad request');
+  return L.scoreRosters(season, rosters.map((r) => r.map(String)));
+}));
+
 // ---------- trades ----------
 app.get('/api/leagues/:id/trades', h((req) => { const ctx = ctxOf(req); return L.listTrades(ctx); }));
 app.post('/api/leagues/:id/trades', h((req) => {
@@ -333,7 +347,7 @@ if (process.env.AUTO_IMPORT !== '0') {
 (async () => {
   if (process.env.AUTO_IMPORT === '0') return;
   for (const season of [currentSeason(), currentSeason() - 1]) {
-    if (!hasData(season)) { try { await importSeason(season, { log: console.log }); invalidate(season); } catch (e) { console.warn(`[import ${season}] ${e.message}`); } }
+    if (!hasData(season) || get('SELECT 1 x FROM nfl_teams WHERE season=? AND win_pct IS NULL LIMIT 1', season)) { try { await importSeason(season, { log: console.log }); invalidate(season); } catch (e) { console.warn(`[import ${season}] ${e.message}`); } }
   }
 })();
 

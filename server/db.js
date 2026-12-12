@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS txns(id INTEGER PRIMARY KEY, league_id INT, ts INT, t
 CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY, league_id INT, user_id INT, name TEXT, text TEXT, ts INT);
 `);
 
+try { db.exec('ALTER TABLE nfl_teams ADD COLUMN win_pct REAL'); } catch {}
+
 const cache = new Map();
 const prep = (sql) => { let s = cache.get(sql); if (!s) { s = db.prepare(sql); cache.set(sql, s); } return s; };
 export const get = (sql, ...p) => prep(sql).get(...p);

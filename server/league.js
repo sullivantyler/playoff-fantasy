@@ -318,3 +318,44 @@ export function listTrades(ctx) {
   return all('SELECT * FROM trades WHERE league_id=? ORDER BY id DESC LIMIT 100', ctx.league.id)
     .map((t) => ({ id: t.id, from_team: t.from_team, to_team: t.to_team, from_name: name(t.from_team), to_name: name(t.to_team), give: pl(t.give), get: pl(t.get), message: t.message, status: t.status, ts: t.ts, resolved: t.resolved }));
 }
+
+// ---------- Mock drafts ----------
+function mockCtx(season) {
+  const settings = parseSettings({ settings: '{}' });
+  const now = 4e12; // far future: every round is over, so real results (if any) are all visible
+  return { league: { status: 'active' }, settings, season, now, P: playersFor(season), rounds: roundsWithNow(season, now), slots: starterSlots(settings), stats: {} };
+}
+
+// Draft pool for practice drafts. Uses the real playoff field when known, else the top 14 teams by record.
+export function mockPool(season) {
+  const ctx = mockCtx(season), P = ctx.P;
+  let list = P.list, projected = false, byes = new Set([...P.teams.values()].filter((t) => t.bye && t.in_playoffs).map((t) => t.abbr));
+  if (!list.length) {
+    projected = true;
+    const top = all('SELECT abbr FROM nfl_teams WHERE season=? AND win_pct IS NOT NULL ORDER BY win_pct DESC LIMIT 14', season).map((t) => t.abbr);
+    byes = new Set(top.slice(0, 2));
+    const set = new Set(top);
+    list = P.all.filter((p) => set.has(p.team)).map((p, i) => ({ ...p, rank: i + 1 }));
+  }
+  const hasResults = !!get('SELECT 1 x FROM pstats WHERE season=? LIMIT 1', season);
+  const players = list.map((p) => {
+    const rr = hasResults ? [1, 2, 3, 4].map((r) => playerRound(ctx, p, r).pts) : null;
+    return { id: p.id, name: p.name, pos: p.pos, team: p.team, rank: p.rank, proj: p.proj, headshot: p.headshot, bye: byes.has(p.team), r: rr, total: rr ? Math.round(rr.reduce((a, b) => a + b, 0) * 100) / 100 : null };
+  });
+  const s = ctx.settings;
+  return { players, projected, hasResults, teams: [...new Set(list.map((p) => p.team))].sort(), byes: [...byes], settings: { roster: s.roster, limits: s.limits, flex: s.flex } };
+}
+
+// Best auto-lineup per round for each roster, using default scoring against real results.
+export function scoreRosters(season, rosters) {
+  const ctx = mockCtx(season);
+  return rosters.map((ids) => {
+    ids = ids.filter((id) => ctx.P.byId.has(id));
+    const memo = {};
+    const rounds = [1, 2, 3, 4].map((r) => {
+      const slots = resolveSlots(ctx, ids, {}, r, memo);
+      return Math.round(Object.values(slots).filter(Boolean).reduce((a, id) => a + playerRound(ctx, ctx.P.byId.get(id), r).pts, 0) * 100) / 100;
+    });
+    return { rounds, total: Math.round(rounds.reduce((a, b) => a + b, 0) * 100) / 100 };
+  });
+}

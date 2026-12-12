@@ -9,6 +9,7 @@ Fantasy football for the NFL playoffs. Draft only players on playoff teams, set 
 - Blind FAAB waivers between rounds (processed automatically before the round's first kickoff), then first-come free-agent adds
 - Fully configurable roster slots, position limits, scoring (every stat), per-round multipliers, pick clock, FAAB budget
 - Trades between managers: propose, accept, decline, cancel. Blocked for players whose game has kicked off, and when a roster would go over its size or position limits
+- Mock drafts against bots for any season. On a replay season your team and every bot are scored against the real playoffs; before the playoff field exists, the pool is the top 14 teams by record
 - Standings with per-round totals and "players still alive"
 - **Replay leagues**: pick a past season and the commissioner gets a simulated clock to fast-forward through that year's real playoffs. This is how you test everything before the real thing.
 
