@@ -7,7 +7,7 @@ Fantasy football for the NFL playoffs. Draft only players on playoff teams, set 
 - Live snake draft: timer, queue, auto-pick, pause/resume, draft board, chat, commissioner-set order
 - Lineups per round with player-by-player kickoff locks, and automatic bench substitution when a starter's team is out or on a bye
 - Blind FAAB waivers between rounds (processed automatically before the round's first kickoff), then first-come free-agent adds
-- Fully configurable roster slots, position limits, scoring (every stat), per-round multipliers, pick clock, FAAB budget
+- Offense only: QB, RB, WR, TE and a FLEX (no kickers or defenses). Fully configurable roster slots, position limits, scoring (every stat), per-round multipliers, pick clock, FAAB budget
 - Trades between managers: propose, accept, decline, cancel. Blocked for players whose game has kicked off, and when a roster would go over its size or position limits
 - Mock drafts against bots for any season. On a replay season your team and every bot are scored against the real playoffs; before the playoff field exists, the pool is the top 14 teams by record
 - Standings with per-round totals and "players still alive"

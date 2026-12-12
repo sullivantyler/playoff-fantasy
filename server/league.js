@@ -11,9 +11,9 @@ export const fail = (status, msg) => { throw new HttpError(status, msg); };
 
 export const DEFAULT_SETTINGS = {
   max_teams: 12,
-  roster: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1, BN: 7 },
+  roster: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 9 },
   flex: ['RB', 'WR', 'TE'],
-  limits: { QB: 4, RB: 8, WR: 8, TE: 4, K: 2, DEF: 2 },
+  limits: { QB: 4, RB: 8, WR: 8, TE: 4 },
   pick_secs: 60,
   faab_budget: 100,
   waiver_hours_before: 3,
@@ -23,7 +23,9 @@ export const DEFAULT_SETTINGS = {
 
 export function parseSettings(league) {
   const s = JSON.parse(league.settings || '{}');
-  return { ...DEFAULT_SETTINGS, ...s, roster: { ...DEFAULT_SETTINGS.roster, ...(s.roster || {}) }, limits: { ...DEFAULT_SETTINGS.limits, ...(s.limits || {}) }, scoring: { ...DEFAULT_SCORING, ...(s.scoring || {}) } };
+  const out = { ...DEFAULT_SETTINGS, ...s, roster: { ...DEFAULT_SETTINGS.roster, ...(s.roster || {}) }, limits: { ...DEFAULT_SETTINGS.limits, ...(s.limits || {}) }, scoring: { ...DEFAULT_SCORING, ...(s.scoring || {}) } };
+  for (const k of ['K', 'DEF']) { delete out.roster[k]; delete out.limits[k]; } // kickers and defenses were removed from the game
+  return out;
 }
 export function sanitizeSettings(inp, base) {
   const out = JSON.parse(JSON.stringify(base));
@@ -43,7 +45,7 @@ export function sanitizeSettings(inp, base) {
 export const rosterSize = (s) => Object.values(s.roster).reduce((a, b) => a + b, 0);
 export function starterSlots(s) {
   const out = [];
-  for (const pos of ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF']) {
+  for (const pos of ['QB', 'RB', 'WR', 'TE', 'FLEX']) {
     const n = s.roster[pos] || 0;
     for (let i = 1; i <= n; i++) out.push({ key: n === 1 ? pos : pos + i, pos });
   }

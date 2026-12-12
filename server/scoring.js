@@ -14,10 +14,6 @@ export const SCORING_LABELS = {
   rush_yd: 'Rushing yard', rush_td: 'Rushing TD', rush_2pt: 'Rushing 2-pt',
   rec: 'Reception (PPR)', rec_yd: 'Receiving yard', rec_td: 'Receiving TD', rec_2pt: 'Receiving 2-pt',
   fum_lost: 'Fumble lost', st_td: 'Special teams TD (player)', fum_rec_td: 'Fumble recovery TD',
-  fg_0_39: 'FG 0-39', fg_40_49: 'FG 40-49', fg_50_plus: 'FG 50+', fg_miss: 'FG missed', xp: 'Extra point', xp_miss: 'XP missed',
-  def_sack: 'DEF sack', def_int: 'DEF interception', def_fum_rec: 'DEF fumble recovery', def_td: 'DEF touchdown',
-  def_safety: 'DEF safety', def_blk: 'DEF blocked kick', def_st_td: 'DEF/ST return TD',
-  pa_0: 'Points allowed 0', pa_1_6: 'PA 1-6', pa_7_13: 'PA 7-13', pa_14_20: 'PA 14-20', pa_21_27: 'PA 21-27', pa_28_34: 'PA 28-34', pa_35_plus: 'PA 35+',
 };
 
 // Raw stat keys we keep from nflverse (everything else is dropped to keep the DB small).

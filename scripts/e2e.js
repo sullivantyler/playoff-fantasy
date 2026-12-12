@@ -26,7 +26,7 @@ ok((await users[0].get('/api/me')).user?.username === users[0].name, '/api/me wo
 
 console.log('2. league');
 const [cm, ...others] = users;
-let r = await cm.post('/api/leagues', { name: 'E2E League', season: 2025, team_name: 'Commish FC', settings: { pick_secs: 5, roster: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1, BN: 3 }, faab_budget: 100 } });
+let r = await cm.post('/api/leagues', { name: 'E2E League', season: 2025, team_name: 'Commish FC', settings: { pick_secs: 5, roster: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 5 }, faab_budget: 100 } });
 ok(r.status === 200 && r.id, 'create league'); const lid = r.id;
 let ov = await cm.get(`/api/leagues/${lid}`);
 ok(ov.league.sim === true && ov.replay === true, 'past season => replay league with sim clock');

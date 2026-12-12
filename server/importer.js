@@ -8,7 +8,7 @@ import { score, DEFAULT_SCORING, PLAYER_KEYS } from './scoring.js';
 const CACHE = process.env.CACHE_DIR || new URL('../data/cache/', import.meta.url).pathname;
 const BASE = 'https://github.com/nflverse/nflverse-data/releases/download';
 const ROUND_BY_TYPE = { WC: 1, DIV: 2, CON: 3, SB: 4 };
-const POS_MAP = { QB: 'QB', RB: 'RB', FB: 'RB', WR: 'WR', TE: 'TE', K: 'K' };
+const POS_MAP = { QB: 'QB', RB: 'RB', FB: 'RB', WR: 'WR', TE: 'TE' }; // no kickers or defenses in this game
 
 export const currentSeason = () => { const d = new Date(); return d.getUTCMonth() <= 6 ? d.getUTCFullYear() - 1 : d.getUTCFullYear(); };
 
@@ -87,7 +87,6 @@ export async function importSeason(season, opts = {}) {
     teams.add(r.team);
     playerRows.push([season, id, r.full_name, pos, r.team, r.headshot_url || '', Math.round((proj.get(id) || 0) * 100) / 100]);
   }
-  for (const t of teams) playerRows.push([season, `DEF_${t}`, `${t} Defense`, 'DEF', t, '', Math.round((defProj.get(t) || 0) * 100) / 100]);
 
   // regular-season record -> used to project a playoff field before the real one is known
   const rec = new Map();
@@ -113,10 +112,6 @@ export async function importSeason(season, opts = {}) {
     const pos = POS_MAP[r.position]; if (!pos || !latest.has(r.player_id)) continue;
     const st = pickStats(r, PLAYER_KEYS);
     if (Object.keys(st).length) statRows.push([season, num(r.week) - 18, r.player_id, JSON.stringify(st)]);
-  }
-  for (const r of tstatsRows) {
-    if (r.season_type !== 'POST') continue;
-    statRows.push([season, num(r.week) - 18, `DEF_${r.team}`, JSON.stringify(defStats(r))]);
   }
 
   tx(() => {

@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const f1 = (x) => (Math.round((x || 0) * 10) / 10).toFixed(1);
-const POS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
+const POS = ['QB', 'RB', 'WR', 'TE'];
 const RN = ['Wild Card', 'Divisional', 'Conference', 'Super Bowl'];
 
 async function api(method, path, body) {

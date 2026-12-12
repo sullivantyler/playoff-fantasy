@@ -11,7 +11,7 @@ export function invalidate(season) {
 export function playersFor(season) {
   if (caches.players.has(season)) return caches.players.get(season);
   const teams = new Map(all('SELECT * FROM nfl_teams WHERE season=?', season).map((t) => [t.abbr, t]));
-  const rows = all('SELECT * FROM players WHERE season=? ORDER BY proj DESC, name', season).map((p) => ({ ...p, inPlayoffs: !!teams.get(p.team)?.in_playoffs }));
+  const rows = all("SELECT * FROM players WHERE season=? AND pos NOT IN ('K','DEF') ORDER BY proj DESC, name", season).map((p) => ({ ...p, inPlayoffs: !!teams.get(p.team)?.in_playoffs }));
   const pool = rows.filter((p) => p.inPlayoffs);
   pool.forEach((p, i) => { p.rank = i + 1; });
   const res = { list: pool, all: rows, byId: new Map(rows.map((p) => [p.id, p])), teams };
