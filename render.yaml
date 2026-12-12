@@ -1,0 +1,14 @@
+# One-click deploy on Render (https://render.com). The disk keeps accounts, leagues and drafts between restarts.
+services:
+  - type: web
+    name: playoff-fantasy
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/me
+    disk:
+      name: data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: ADMIN_USERS   # comma-separated usernames that get the Admin page (the first account to sign up is admin too)
+        value: ""

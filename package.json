@@ -1,0 +1,18 @@
+{
+  "name": "playoff-fantasy",
+  "version": "1.0.0",
+  "description": "Fantasy football for the NFL playoffs: draft playoff teams only, lose players as teams get eliminated.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "import": "node --disable-warning=ExperimentalWarning scripts/import.js",
+    "test": "node --disable-warning=ExperimentalWarning scripts/e2e.js"
+  },
+  "dependencies": {
+    "csv-parse": "^5.6.0",
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}
